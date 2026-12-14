@@ -200,8 +200,14 @@ describe('cli', () => {
 
   describe('process.exit behaviour', () => {
     it('exits with 0 when not in watch mode', async () => {
+      mockCreateClient.mockResolvedValueOnce([{ config: { input: [{ watch: { enabled: false } }] } }]);
       await runWithArgv([]);
       expect(spyExit).toHaveBeenCalledWith(0);
+    });
+
+    it('exits with 1 when generation produces no context', async () => {
+      await runWithArgv([]);
+      expect(spyExit).toHaveBeenCalledExactlyOnceWith(1);
     });
 
     it('does not exit when watch mode is active', async () => {

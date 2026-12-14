@@ -317,6 +317,9 @@ function parseArray({
 
     if (!schemaItems.length && schema.maxItems && schema.maxItems === schema.minItems) {
       schemaItems = Array(schema.maxItems).fill(irItemsSchema);
+    } else if (schema.items.$ref) {
+      // Lifting referenced items can replace the array with the referenced type.
+      schemaItems.push(irItemsSchema);
     } else {
       const ofArray = schema.items.allOf || schema.items.anyOf || schema.items.oneOf;
       if (ofArray && ofArray.length > 1 && !getSchemaTypes(schema.items).includes('null')) {

@@ -76,7 +76,7 @@ export function createCommand(options: RunCliOptions) {
       const context = await options.createClient(config);
       const hasActiveWatch = context[0]?.config.input.some((input) => input.watch?.enabled);
       if (!hasActiveWatch) {
-        process.exit(0);
+        process.exit(context.length ? 0 : 1);
       }
     },
   });

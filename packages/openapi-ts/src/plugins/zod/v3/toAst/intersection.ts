@@ -13,18 +13,19 @@ function baseNode(ctx: IntersectionResolverContext): Chain {
   }
 
   const firstSchema = schemas[0];
+  const second = childResults[1];
+  let chain = childResults[0]!.chain;
+  let nextIndex = 1;
 
   if (
-    firstSchema?.logicalOperator === 'or' ||
-    (firstSchema?.type && firstSchema.type !== 'object')
+    second &&
+    (firstSchema?.logicalOperator === 'or' || (firstSchema?.type && firstSchema.type !== 'object'))
   ) {
-    return $(z)
-      .attr(identifiers.intersection)
-      .call(...childResults.map((result) => result.chain));
+    chain = $(z).attr(identifiers.intersection).call(chain, second.chain);
+    nextIndex = 2;
   }
 
-  let chain = childResults[0]!.chain;
-  childResults.slice(1).forEach((item) => {
+  childResults.slice(nextIndex).forEach((item) => {
     chain = chain
       .attr(identifiers.and)
       .call(
