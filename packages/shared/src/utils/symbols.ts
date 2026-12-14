@@ -10,7 +10,6 @@ import type {
 import type { Hooks } from '../parser/hooks';
 import type { PluginInstance } from '../plugins/shared/utils/instance';
 
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface PluginInstanceTypes {}
 
 /**
@@ -95,6 +94,11 @@ export class SymbolFactory {
     if (symbol.external) {
       if (!meta.category) meta.category = 'external';
       if (!meta.resource) meta.resource = `${symbol.external}.${name}`;
+      const existing = this.queryAll(meta).find((s) => s.name === name);
+      if (existing) return existing;
+    } else if (symbol.global) {
+      if (!meta.category) meta.category = 'global';
+      if (!meta.resource) meta.resource = name;
       const existing = this.queryAll(meta).find((s) => s.name === name);
       if (existing) return existing;
     }

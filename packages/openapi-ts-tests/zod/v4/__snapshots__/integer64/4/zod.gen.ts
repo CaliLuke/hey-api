@@ -3,5 +3,5 @@
 import * as z from 'zod';
 
 export const zDefaulted = z.object({
-    id: z.int().min(-9007199254740991, { error: 'Invalid value: Expected int64 to be >= -9007199254740991' }).max(9007199254740991, { error: 'Invalid value: Expected int64 to be <= 9007199254740991' }).prefault(1)
+  id: z.int().min(-9007199254740991, { error: 'Invalid value: Expected int64 to be >= -9007199254740991' }).max(9007199254740991, { error: 'Invalid value: Expected int64 to be <= 9007199254740991' }).prefault(1)
 });

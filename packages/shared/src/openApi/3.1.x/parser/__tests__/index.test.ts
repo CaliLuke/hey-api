@@ -38,6 +38,32 @@ function createContext(spec: OpenAPIV3_1.Document) {
 }
 
 describe('parseV3_1_X', () => {
+  it.each([
+    ['#/components/schemas/Base', { $ref: '#/components/schemas/Base' }],
+    ['#/components/schemas/Base/properties/value', { type: 'string' }],
+  ])('preserves the array around items combining %s with a composition', ($ref, item) => {
+    const context = createContext({
+      components: {
+        schemas: {
+          Base: { properties: { value: { type: 'string' } }, type: 'object' },
+          List: {
+            items: { $ref, anyOf: [{ type: 'string' }, { type: 'object' }] },
+            type: 'array',
+          },
+        },
+      },
+      info: { title: 'Test', version: '1' },
+      openapi: '3.1.0',
+    });
+
+    parseV3_1_X(context);
+
+    expect(context.ir.components?.schemas?.List).toMatchObject({
+      items: [item],
+      type: 'array',
+    });
+  });
+
   it('encodes $ref for schema name containing /', () => {
     const spec: OpenAPIV3_1.Document = {
       components: {

@@ -1,10 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from 'tsdown';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import { clientPlugins, getClientBundleDir } from './tsdown-utils.ts';
 
 export default defineConfig({
   attw: {
@@ -14,12 +13,10 @@ export default defineConfig({
   entry: ['./src/{index,plugins,run}.ts'],
   onSuccess: async () => {
     // Copy client files to dist folder for runtime access
-    const pluginNames = ['client-httpx'];
-
-    for (const pluginName of pluginNames) {
-      const srcPath = path.resolve(__dirname, 'src', 'plugins', '@hey-api', pluginName, 'bundle');
+    for (const pluginName of clientPlugins) {
+      const srcPath = getClientBundleDir(pluginName);
       const destPath = path.resolve(
-        __dirname,
+        import.meta.dirname,
         'dist',
         'clients',
         pluginName.slice('client-'.length),

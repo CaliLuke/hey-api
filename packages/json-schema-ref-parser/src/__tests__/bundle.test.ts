@@ -1,16 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { $RefParser } from '..';
 import { getSpecsPath } from './utils';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const getSnapshotsPath = () => path.join(__dirname, '__snapshots__');
-const getTempSnapshotsPath = () => path.join(__dirname, '.gen', 'snapshots');
+const getSnapshotsPath = () => path.join(import.meta.dirname, '__snapshots__');
+const getTempSnapshotsPath = () => path.join(import.meta.dirname, '.gen', 'snapshots');
 
 const writeJsonFile = (filePath: string, value: unknown) => {
   fs.writeFileSync(filePath, JSON.stringify(value, null, 2));
@@ -568,6 +564,112 @@ describe('bundle', () => {
   });
 
   describe('mergeMany', () => {
+    it('resolves external $refs that point to the first input without crashing', async () => {
+      // regression test for https://github.com/hey-api/hey-api/issues/4146
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'json-schema-ref-parser-'));
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      try {
+        const secondaryPath = path.join(tempDir, 'secondary.yaml');
+        const primaryPath = path.join(tempDir, 'primary.yaml');
+
+        writeJsonFile(secondaryPath, {
+          components: {
+            schemas: {
+              Author: {
+                properties: {
+                  name: {
+                    type: 'string',
+                  },
+                },
+                type: 'object',
+              },
+              Post: {
+                properties: {
+                  author: {
+                    $ref: '#/components/schemas/Author',
+                  },
+                  title: {
+                    type: 'string',
+                  },
+                },
+                type: 'object',
+              },
+            },
+          },
+          openapi: '3.0.0',
+          paths: {
+            '/posts': {
+              get: {
+                responses: {
+                  '200': {
+                    content: {
+                      'application/json': {
+                        schema: {
+                          $ref: '#/components/schemas/Post',
+                        },
+                      },
+                    },
+                    description: 'ok',
+                  },
+                },
+              },
+            },
+          },
+        });
+
+        writeJsonFile(primaryPath, {
+          openapi: '3.0.0',
+          paths: {
+            '/comments': {
+              get: {
+                responses: {
+                  '200': {
+                    content: {
+                      'application/json': {
+                        schema: {
+                          $ref: 'secondary.yaml#/components/schemas/Post/properties/author',
+                        },
+                      },
+                    },
+                    description: 'ok',
+                  },
+                },
+              },
+            },
+          },
+        });
+
+        const refParser = new $RefParser();
+        const merged = (await refParser.bundleMany({
+          pathOrUrlOrSchemas: [secondaryPath, primaryPath],
+        })) as any;
+
+        expect(merged.paths['/posts']).toBeDefined();
+        expect(merged.paths['/comments']).toBeDefined();
+
+        const authorRef =
+          merged.paths['/comments'].get.responses['200'].content['application/json'].schema.$ref;
+        expect(authorRef).toMatch(/^#\/components\/schemas\//);
+        expect(merged.components.schemas[authorRef.replace('#/components/schemas/', '')]).toEqual({
+          properties: {
+            name: {
+              type: 'string',
+            },
+          },
+          type: 'object',
+        });
+
+        const unresolvableWarnings = warnSpy.mock.calls.filter(
+          (args) => typeof args[0] === 'string' && args[0].includes('Skipping unresolvable $ref'),
+        );
+        expect(unresolvableWarnings).toHaveLength(0);
+      } finally {
+        warnSpy.mockRestore();
+        fs.rmSync(tempDir, { force: true, recursive: true });
+      }
+    });
+
     it('merges paths with non-conflicting methods under the same path', async () => {
       const refParser = new $RefParser();
       const spec1 = {
@@ -646,6 +748,115 @@ describe('bundle', () => {
       const prefixedKey = pathKeys.find((k) => k !== '/pet/{petId}');
       expect(prefixedKey).toBeDefined();
       expect(merged.paths[prefixedKey!].get).toBeDefined();
+    });
+
+    it('merges Swagger 2.0 definitions from multiple inputs', async () => {
+      // regression test for https://github.com/hey-api/hey-api/issues/4112
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'json-schema-ref-parser-'));
+
+      try {
+        const feedsPath = path.join(tempDir, 'feeds.json');
+        const ordersPath = path.join(tempDir, 'orders.json');
+
+        writeJsonFile(feedsPath, {
+          definitions: {
+            Order: {
+              properties: {
+                id: {
+                  type: 'integer',
+                },
+              },
+              type: 'object',
+            },
+          },
+          info: { title: 'Feeds', version: '1.0.0' },
+          paths: {
+            '/feeds': {
+              get: {
+                operationId: 'getFeeds',
+                responses: {
+                  '200': {
+                    description: 'OK',
+                    schema: {
+                      $ref: '#/definitions/Order',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          swagger: '2.0',
+        });
+
+        writeJsonFile(ordersPath, {
+          definitions: {
+            Order: {
+              properties: {
+                name: {
+                  type: 'string',
+                },
+              },
+              type: 'object',
+            },
+            OrderList: {
+              properties: {
+                items: {
+                  items: {
+                    $ref: '#/definitions/Order',
+                  },
+                  type: 'array',
+                },
+              },
+              type: 'object',
+            },
+          },
+          info: { title: 'Orders', version: '1.0.0' },
+          paths: {
+            '/orderList': {
+              get: {
+                operationId: 'getOrderList',
+                responses: {
+                  '200': {
+                    description: 'OK',
+                    schema: {
+                      $ref: '#/definitions/OrderList',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          swagger: '2.0',
+        });
+
+        const refParser = new $RefParser();
+        const merged = (await refParser.bundleMany({
+          pathOrUrlOrSchemas: [feedsPath, ordersPath],
+        })) as any;
+
+        expect(merged.swagger).toBe('2.0');
+        expect(merged.definitions).toBeUndefined();
+        expect(merged.paths['/feeds']).toBeDefined();
+        expect(merged.paths['/orderList']).toBeDefined();
+
+        const schemas = merged.components.schemas as Record<string, any>;
+        expect(schemas.feeds_Order).toBeDefined();
+        expect(schemas.orders_Order).toBeDefined();
+        expect(schemas.orders_OrderList).toBeDefined();
+
+        // Internal $ref to a definition should be rewritten to the prefixed component schema
+        expect(schemas.orders_OrderList.properties.items.items.$ref).toBe(
+          '#/components/schemas/orders_Order',
+        );
+        expect(merged.paths['/feeds'].get.responses['200'].schema.$ref).toBe(
+          '#/components/schemas/feeds_Order',
+        );
+        expect(merged.paths['/orderList'].get.responses['200'].schema.$ref).toBe(
+          '#/components/schemas/orders_OrderList',
+        );
+      } finally {
+        fs.rmSync(tempDir, { force: true, recursive: true });
+      }
     });
   });
 });

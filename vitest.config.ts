@@ -15,6 +15,13 @@ export default defineConfig({
       {
         extends: true,
         test: {
+          name: '@hey-api/codegen-cli',
+          root: 'packages/codegen-cli',
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: '@hey-api/codegen-core',
           root: 'packages/codegen-core',
         },
@@ -98,6 +105,15 @@ export default defineConfig({
           globalSetup: ['./test/global-teardown.ts'],
           name: '@test/openapi-ts-orpc-v1',
           root: 'packages/openapi-ts-tests/orpc/v1',
+          setupFiles: ['./vitest.setup.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          globalSetup: ['./test/global-teardown.ts'],
+          name: '@test/openapi-ts-orpc-v2',
+          root: 'packages/openapi-ts-tests/orpc/v2',
           setupFiles: ['./vitest.setup.ts'],
         },
       },

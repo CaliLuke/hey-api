@@ -3,6 +3,39 @@ import { createClient } from '../index';
 type Config = Parameters<typeof createClient>[0];
 
 describe('createClient', () => {
+  it.each([3, 4] as const)(
+    'generates binary intersections for Zod %s',
+    async (compatibilityVersion) => {
+      const [result] = await createClient({
+        dryRun: true,
+        input: {
+          components: {
+            schemas: {
+              Combined: {
+                allOf: [
+                  { description: 'Combined schema' },
+                  { properties: { enabled: { type: 'boolean' } }, type: 'object' },
+                  { properties: { label: { type: 'string' } }, type: 'object' },
+                ],
+              },
+            },
+          },
+          info: { title: 'Test', version: '1' },
+          openapi: '3.0.3',
+          paths: {},
+        },
+        logs: { level: 'silent' },
+        output: 'output',
+        plugins: [{ compatibilityVersion, name: 'zod' }],
+      });
+
+      const schema = result?.gen.render().find((file) => file.path.endsWith('zod.gen.ts'));
+      expect(schema?.content).toMatch(
+        /z\.intersection\(z\.unknown\(\), z\.object\(\{\s*enabled:[\s\S]*?\}\)\)\.and\(z\.object\(\{\s*label:/,
+      );
+    },
+  );
+
   it('handles deep path $ref without errors', async () => {
     // This test verifies that deep path refs like
     // #/components/schemas/Foo/properties/bar/items are inlined
