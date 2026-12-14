@@ -198,9 +198,25 @@ describe('cli', () => {
     });
   });
 
+  it.each(['--input', '--unknown-option', '--dry-run true'])(
+    'rejects invalid arguments %s without generating',
+    async (args) => {
+      const spyError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await runWithArgv(args.split(' '));
+        expect(mockCreateClient).not.toHaveBeenCalled();
+        expect(spyExit).toHaveBeenCalledExactlyOnceWith(1);
+      } finally {
+        spyError.mockRestore();
+      }
+    },
+  );
+
   describe('process.exit behaviour', () => {
     it('exits with 0 when not in watch mode', async () => {
-      mockCreateClient.mockResolvedValueOnce([{ config: { input: [{ watch: { enabled: false } }] } }]);
+      mockCreateClient.mockResolvedValueOnce([
+        { config: { input: [{ watch: { enabled: false } }] } },
+      ]);
       await runWithArgv([]);
       expect(spyExit).toHaveBeenCalledWith(0);
     });
